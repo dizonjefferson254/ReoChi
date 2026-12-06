@@ -125,6 +125,7 @@ class CartBuddyRepository {
       database.moveItemToCart(itemId, actualPriceMinor);
 
   Future<void> deleteItem(int itemId) => database.deleteItem(itemId);
+  Future<void> deleteItems(List<int> itemIds) => database.deleteItems(itemIds);
 
   Future<int> addCategory(String name) => database.addCategory(name: name);
   Future<void> renameCategory(int categoryId, String name) =>

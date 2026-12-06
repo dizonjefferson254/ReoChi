@@ -6,6 +6,7 @@ import '../../domain/budget_calculator.dart';
 import '../../domain/money.dart';
 import '../../providers.dart';
 import '../widgets/budget_header.dart';
+import '../widgets/bulk_item_selection.dart';
 import '../widgets/item_editor_sheet.dart';
 
 class CartScreen extends ConsumerWidget {
@@ -44,22 +45,37 @@ class CartScreen extends ConsumerWidget {
               Expanded(
                 child: cartItems.isEmpty
                     ? const _EmptyCartState()
-                    : _CartContents(
+                    : BulkItemSelection(
                         items: cartItems,
-                        categories: categories,
-                        totalMinor: summary.spentMinor,
-                        currencySymbol: currencySymbol,
-                        onQuantityChange: (item, quantity) =>
-                            _changeQuantity(context, ref, item, quantity),
-                        onEdit: (item) => _editItem(
-                          context,
-                          ref,
-                          item,
-                          categories,
-                          currencySymbol,
-                        ),
-                        onDelete: (item) =>
-                            ref.read(repositoryProvider).deleteItem(item.id),
+                        onDeleteSelected: (ids) =>
+                            ref.read(repositoryProvider).deleteItems(ids),
+                        builder:
+                            (
+                              context,
+                              selectionMode,
+                              selectedIds,
+                              onToggleSelection,
+                            ) => _CartContents(
+                              items: cartItems,
+                              categories: categories,
+                              totalMinor: summary.spentMinor,
+                              currencySymbol: currencySymbol,
+                              selectionMode: selectionMode,
+                              selectedItemIds: selectedIds,
+                              onToggleSelection: onToggleSelection,
+                              onQuantityChange: (item, quantity) =>
+                                  _changeQuantity(context, ref, item, quantity),
+                              onEdit: (item) => _editItem(
+                                context,
+                                ref,
+                                item,
+                                categories,
+                                currencySymbol,
+                              ),
+                              onDelete: (item) => ref
+                                  .read(repositoryProvider)
+                                  .deleteItem(item.id),
+                            ),
                       ),
               ),
             ],
@@ -189,6 +205,9 @@ class _CartContents extends StatelessWidget {
     required this.onQuantityChange,
     required this.onEdit,
     required this.onDelete,
+    required this.selectionMode,
+    required this.selectedItemIds,
+    required this.onToggleSelection,
   });
 
   final List<Item> items;
@@ -198,6 +217,9 @@ class _CartContents extends StatelessWidget {
   final void Function(Item item, int quantity) onQuantityChange;
   final ValueChanged<Item> onEdit;
   final ValueChanged<Item> onDelete;
+  final bool selectionMode;
+  final Set<int> selectedItemIds;
+  final ValueChanged<int> onToggleSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -314,7 +336,9 @@ class _CartContents extends StatelessWidget {
         for (final item in items)
           Dismissible(
             key: ValueKey('cart-${item.id}'),
-            direction: DismissDirection.endToStart,
+            direction: selectionMode
+                ? DismissDirection.none
+                : DismissDirection.endToStart,
             background: Container(
               margin: const EdgeInsets.only(bottom: 9),
               decoration: BoxDecoration(
@@ -332,6 +356,9 @@ class _CartContents extends StatelessWidget {
             child: _CartItemCard(
               item: item,
               category: _findCategory(categories, item.categoryId),
+              selectionMode: selectionMode,
+              selected: selectedItemIds.contains(item.id),
+              onToggleSelection: () => onToggleSelection(item.id),
               onQuantityChange: (quantity) => onQuantityChange(item, quantity),
               onEdit: () => onEdit(item),
               onDelete: () => onDelete(item),
@@ -417,6 +444,9 @@ class _CartItemCard extends StatelessWidget {
   const _CartItemCard({
     required this.item,
     required this.category,
+    required this.selectionMode,
+    required this.selected,
+    required this.onToggleSelection,
     required this.onQuantityChange,
     required this.onEdit,
     required this.onDelete,
@@ -425,6 +455,9 @@ class _CartItemCard extends StatelessWidget {
 
   final Item item;
   final Category? category;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback onToggleSelection;
   final ValueChanged<int> onQuantityChange;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -432,158 +465,176 @@ class _CartItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final unitPrice = item.actualPrice ?? 0;
     final lineTotal = Money.multiplyMinorUnits(unitPrice, item.quantity);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 9),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 10, 11),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${category?.icon ?? '🛍️'}  ${category?.name ?? 'Others'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  constraints: const BoxConstraints.tightFor(
-                    width: 48,
-                    height: 48,
-                  ),
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Edit ${item.name}',
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined),
-                ),
-                IconButton(
-                  constraints: const BoxConstraints.tightFor(
-                    width: 48,
-                    height: 48,
-                  ),
-                  padding: EdgeInsets.zero,
-                  tooltip: 'Delete ${item.name}',
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-            const SizedBox(height: 9),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Unit price × quantity',
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                      Text(
-                        '${Money.formatMinorUnits(unitPrice, symbol: currencySymbol)} × ${item.quantity}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+      color: selectionMode && selected ? colors.secondaryContainer : null,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: selectionMode ? onToggleSelection : null,
+        onLongPress: selectionMode ? null : onToggleSelection,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 11),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (selectionMode)
+                    Checkbox(
+                      value: selected,
+                      visualDensity: VisualDensity.compact,
+                      semanticLabel: 'Select ${item.name}',
+                      onChanged: (_) => onToggleSelection(),
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 3),
+                        Text(
+                          '${category?.icon ?? '🛍️'}  ${category?.name ?? 'Others'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'Line total',
-                        style: Theme.of(context).textTheme.labelSmall,
+                  if (!selectionMode) ...[
+                    const SizedBox(width: 4),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
                       ),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FittedBox(
-                          alignment: Alignment.centerRight,
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            Money.formatMinorUnits(
-                              lineTotal,
-                              symbol: currencySymbol,
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Edit ${item.name}',
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Delete ${item.name}',
+                      onPressed: onDelete,
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 9),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Unit price × quantity',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                        Text(
+                          '${Money.formatMinorUnits(unitPrice, symbol: currencySymbol)} × ${item.quantity}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'Line total',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FittedBox(
+                            alignment: Alignment.centerRight,
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              Money.formatMinorUnits(
+                                lineTotal,
+                                symbol: currencySymbol,
+                              ),
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w900),
                             ),
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w900),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton.filledTonal(
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
+                      ],
                     ),
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Decrease quantity for ${item.name}',
-                    onPressed: item.quantity > 1
-                        ? () => onQuantityChange(item.quantity - 1)
-                        : null,
-                    icon: const Icon(Icons.remove),
-                  ),
-                  SizedBox(
-                    width: 42,
-                    child: Center(
-                      child: Text(
-                        '${item.quantity}',
-                        maxLines: 1,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                  IconButton.filledTonal(
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
-                    ),
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Increase quantity for ${item.name}',
-                    onPressed: item.quantity < 9999
-                        ? () => onQuantityChange(item.quantity + 1)
-                        : null,
-                    icon: const Icon(Icons.add),
                   ),
                 ],
               ),
-            ),
-          ],
+              if (!selectionMode) ...[
+                const SizedBox(height: 5),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton.filledTonal(
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Decrease quantity for ${item.name}',
+                        onPressed: item.quantity > 1
+                            ? () => onQuantityChange(item.quantity - 1)
+                            : null,
+                        icon: const Icon(Icons.remove),
+                      ),
+                      SizedBox(
+                        width: 42,
+                        child: Center(
+                          child: Text(
+                            '${item.quantity}',
+                            maxLines: 1,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ),
+                      IconButton.filledTonal(
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Increase quantity for ${item.name}',
+                        onPressed: item.quantity < 9999
+                            ? () => onQuantityChange(item.quantity + 1)
+                            : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

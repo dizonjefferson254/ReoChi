@@ -2,11 +2,13 @@
 
 **ReoChi** is an offline-first shopping list and budget tracker for Android. It is designed to keep everyday shopping data on the device, with no account or cloud service required.
 
-> **Release status:** M4.10 public preview. The Android APK is suitable for sideload testing, not a Google Play production release. Read [Known limitations](#known-limitations) before installing.
+> **Release status:** M4.11 public preview, version `0.1.1+2`. The Android APK is suitable for sideload testing, not a Google Play production release. Read [Known limitations](#known-limitations) before installing.
 
 ## What it does
 
 - Organizes shopping trips, items, categories, quantities, and prices.
+- Starts new trips with an empty list; the six default categories remain available.
+- Supports individual and bulk item selection and confirmed deletion in Shopping List and Cart.
 - Tracks shopping totals and budget-related information locally.
 - Scans printed price text using the device camera and on-device text recognition, with manual entry as a fallback.
 - Keeps price observations so previously seen prices can be reviewed.
@@ -16,7 +18,7 @@
 
 ## Download the Android preview
 
-Open the repository's **Releases** page and download the APK attached to the latest `reochi-m4.10-preview-2026-12-06` release.
+Open the repository's **Releases** page and download the APK attached to the latest `reochi-m4.11-preview-2026-12-06` release.
 
 1. Download the APK to your Android device.
 2. Open the downloaded APK. Android may ask you to allow your browser or file manager to install unknown apps.
@@ -63,7 +65,7 @@ ReoChi is designed for local, offline use. Shopping records and app settings are
 
 ## Testing
 
-The M4.10 closeout completed **155 passing automated tests**. The release was also smoke-tested on a physical Android 14 device. This is not a claim of testing on every Android device or OS version.
+The M4.11 closeout completed **168 passing automated tests**. The release was also smoke-tested on a physical Android 14 device. This is not a claim of testing on every Android device or OS version.
 
 ## Contributing
 

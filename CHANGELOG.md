@@ -1,5 +1,15 @@
 # Changelog
 
+## M4.11 — Empty first-run list and bulk selection — 2026-12-06
+
+- New shopping trips start empty; the six default categories remain.
+- Added individual selection, Select all, Deselect all, and confirmed bulk deletion to Shopping List and Cart.
+- Existing trip data is preserved during updates.
+- Existing import/export formats remain compatible.
+- Automated tests: 168 passed.
+- Installed and launched as an update on a physical Android 14 device.
+- Android preview version: 0.1.1+2. Package ID: `com.example.cart_buddy`.
+- Debug-signed sideload preview; not a Google Play production release.
 ## M4.10 — Public preview — 2026-12-06
 
 This is the first curated public source snapshot of ReoChi, based on the M4.10 device-verified development milestone.

@@ -6,6 +6,7 @@ import '../../domain/money.dart';
 import '../../providers.dart';
 import '../widgets/actual_price_sheet.dart';
 import '../widgets/budget_header.dart';
+import '../widgets/bulk_item_selection.dart';
 import '../widgets/item_editor_sheet.dart';
 
 class ListScreen extends ConsumerWidget {
@@ -31,21 +32,36 @@ class ListScreen extends ConsumerWidget {
             Expanded(
               child: items.where((item) => !item.inCart).isEmpty
                   ? _EmptyListState(onAdd: onAddItem)
-                  : _GroupedShoppingList(
+                  : BulkItemSelection(
                       items: items.where((item) => !item.inCart).toList(),
-                      categories: categories,
-                      currencySymbol: currencySymbol,
-                      onMoveToCart: (item) =>
-                          _moveToCart(context, ref, item, currencySymbol),
-                      onEdit: (item) => _editItem(
-                        context,
-                        ref,
-                        item,
-                        categories,
-                        currencySymbol,
-                      ),
-                      onDelete: (item) =>
-                          ref.read(repositoryProvider).deleteItem(item.id),
+                      onDeleteSelected: (ids) =>
+                          ref.read(repositoryProvider).deleteItems(ids),
+                      builder:
+                          (
+                            context,
+                            selectionMode,
+                            selectedIds,
+                            onToggleSelection,
+                          ) => _GroupedShoppingList(
+                            items: items.where((item) => !item.inCart).toList(),
+                            categories: categories,
+                            currencySymbol: currencySymbol,
+                            selectionMode: selectionMode,
+                            selectedItemIds: selectedIds,
+                            onToggleSelection: onToggleSelection,
+                            onMoveToCart: (item) =>
+                                _moveToCart(context, ref, item, currencySymbol),
+                            onEdit: (item) => _editItem(
+                              context,
+                              ref,
+                              item,
+                              categories,
+                              currencySymbol,
+                            ),
+                            onDelete: (item) => ref
+                                .read(repositoryProvider)
+                                .deleteItem(item.id),
+                          ),
                     ),
             ),
           ],
@@ -182,6 +198,9 @@ class _GroupedShoppingList extends StatelessWidget {
     required this.onMoveToCart,
     required this.onEdit,
     required this.onDelete,
+    required this.selectionMode,
+    required this.selectedItemIds,
+    required this.onToggleSelection,
   });
 
   final List<Item> items;
@@ -190,6 +209,9 @@ class _GroupedShoppingList extends StatelessWidget {
   final ValueChanged<Item> onMoveToCart;
   final ValueChanged<Item> onEdit;
   final ValueChanged<Item> onDelete;
+  final bool selectionMode;
+  final Set<int> selectedItemIds;
+  final ValueChanged<int> onToggleSelection;
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +308,9 @@ class _GroupedShoppingList extends StatelessWidget {
                       .map(
                         (item) => Dismissible(
                           key: ValueKey('list-${item.id}'),
-                          direction: DismissDirection.endToStart,
+                          direction: selectionMode
+                              ? DismissDirection.none
+                              : DismissDirection.endToStart,
                           background: Container(
                             color: Theme.of(context).colorScheme.errorContainer,
                             alignment: Alignment.centerRight,
@@ -302,6 +326,9 @@ class _GroupedShoppingList extends StatelessWidget {
                           child: _PlanningItemTile(
                             item: item,
                             currencySymbol: currencySymbol,
+                            selectionMode: selectionMode,
+                            selected: selectedItemIds.contains(item.id),
+                            onToggleSelection: () => onToggleSelection(item.id),
                             onMoveToCart: () => onMoveToCart(item),
                             onEdit: () => onEdit(item),
                           ),
@@ -332,12 +359,18 @@ class _PlanningItemTile extends StatelessWidget {
   const _PlanningItemTile({
     required this.item,
     required this.currencySymbol,
+    required this.selectionMode,
+    required this.selected,
+    required this.onToggleSelection,
     required this.onMoveToCart,
     required this.onEdit,
   });
 
   final Item item;
   final String currencySymbol;
+  final bool selectionMode;
+  final bool selected;
+  final VoidCallback onToggleSelection;
   final VoidCallback onMoveToCart;
   final VoidCallback onEdit;
 
@@ -348,17 +381,26 @@ class _PlanningItemTile extends StatelessWidget {
         : '${Money.formatMinorUnits(item.plannedPrice!, symbol: currencySymbol)} each';
 
     return ListTile(
+      selected: selectionMode && selected,
       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
       minLeadingWidth: 38,
       horizontalTitleGap: 8,
       visualDensity: VisualDensity.compact,
-      onTap: onEdit,
-      leading: Checkbox(
-        value: false,
-        visualDensity: VisualDensity.compact,
-        semanticLabel: 'Add ${item.name} to cart',
-        onChanged: (_) => onMoveToCart(),
-      ),
+      onTap: selectionMode ? onToggleSelection : onEdit,
+      onLongPress: selectionMode ? null : onToggleSelection,
+      leading: selectionMode
+          ? Checkbox(
+              value: selected,
+              visualDensity: VisualDensity.compact,
+              semanticLabel: 'Select ${item.name}',
+              onChanged: (_) => onToggleSelection(),
+            )
+          : Checkbox(
+              value: false,
+              visualDensity: VisualDensity.compact,
+              semanticLabel: 'Add ${item.name} to cart',
+              onChanged: (_) => onMoveToCart(),
+            ),
       title: Text(
         item.name,
         maxLines: 2,
@@ -370,13 +412,15 @@ class _PlanningItemTile extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: IconButton(
-        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-        padding: EdgeInsets.zero,
-        tooltip: 'Edit ${item.name}',
-        onPressed: onEdit,
-        icon: const Icon(Icons.edit_outlined),
-      ),
+      trailing: selectionMode
+          ? null
+          : IconButton(
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              padding: EdgeInsets.zero,
+              tooltip: 'Edit ${item.name}',
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
     );
   }
 }

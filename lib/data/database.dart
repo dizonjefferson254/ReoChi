@@ -84,62 +84,6 @@ class AppSettings extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-class _HouseholdStarterItem {
-  const _HouseholdStarterItem(this.name, this.categoryName, this.quantity);
-
-  final String name;
-  final String categoryName;
-  final int quantity;
-}
-
-// These are convenience defaults, not a locked catalog. Each entry becomes
-// an ordinary Item row and can be renamed, repriced, recategorized, or deleted.
-const List<_HouseholdStarterItem> _householdStarterItems = [
-  _HouseholdStarterItem('Canton', 'Foods', 1),
-  _HouseholdStarterItem('Noodles', 'Foods', 1),
-  _HouseholdStarterItem('Ginisa', 'Foods', 1),
-  _HouseholdStarterItem('Patis', 'Foods', 1),
-  _HouseholdStarterItem('Suka', 'Foods', 2),
-  _HouseholdStarterItem('Toyo', 'Foods', 2),
-  _HouseholdStarterItem('Asin', 'Foods', 1),
-  _HouseholdStarterItem('Asukal', 'Foods', 1),
-  _HouseholdStarterItem('Paminta', 'Foods', 1),
-  _HouseholdStarterItem('Bitsin', 'Foods', 1),
-  _HouseholdStarterItem('Corned beef', 'Foods', 1),
-  _HouseholdStarterItem('Meat Loaf', 'Foods', 1),
-  _HouseholdStarterItem('Sardines', 'Foods', 1),
-  _HouseholdStarterItem('Seasoning (Toyo)', 'Foods', 1),
-  _HouseholdStarterItem('Tomato sauce', 'Foods', 1),
-  _HouseholdStarterItem('Tomato Paste', 'Foods', 1),
-  _HouseholdStarterItem('Kape', 'Foods', 1),
-  _HouseholdStarterItem('Butter', 'Foods', 1),
-  _HouseholdStarterItem('Knorr cubes', 'Foods', 1),
-  _HouseholdStarterItem('Sinigang mix', 'Foods', 1),
-  _HouseholdStarterItem('Evap', 'Foods', 2),
-  _HouseholdStarterItem('Condensed', 'Foods', 2),
-  _HouseholdStarterItem('Mang Tomas', 'Foods', 1),
-  _HouseholdStarterItem('Zesto', 'Drinks', 1),
-  _HouseholdStarterItem('Candy', 'Snacks', 1),
-  _HouseholdStarterItem('Chichirya', 'Snacks', 1),
-  _HouseholdStarterItem('Bareta', 'Household', 1),
-  _HouseholdStarterItem('Zonrox large', 'Household', 1),
-  _HouseholdStarterItem('Zonrox small', 'Household', 2),
-  _HouseholdStarterItem('Fabcon', 'Household', 2),
-  _HouseholdStarterItem('Albatross', 'Household', 1),
-  _HouseholdStarterItem('Ariel Powder', 'Household', 1),
-  _HouseholdStarterItem('Alcohol', 'Personal Care', 2),
-  _HouseholdStarterItem('Safeguard', 'Personal Care', 1),
-  _HouseholdStarterItem('Conditioner', 'Personal Care', 1),
-  _HouseholdStarterItem('Listerine', 'Personal Care', 1),
-  _HouseholdStarterItem('Napkin (triple pack, pink)', 'Personal Care', 2),
-  _HouseholdStarterItem('Napkin (ultra thin)', 'Personal Care', 2),
-  // Product names below are ambiguous, so they begin in Others and can be
-  // moved by the user from the existing item editor.
-  _HouseholdStarterItem('Smart', 'Others', 2),
-  _HouseholdStarterItem('Unique', 'Others', 1),
-  _HouseholdStarterItem('Dog Food', 'Others', 1),
-];
-
 @DriftDatabase(
   tables: [
     Trips,
@@ -236,6 +180,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> ensureActiveTrip() async {
     await _backfillPriceMemoriesIfEmpty();
+
     final active =
         await (select(trips)
               ..where(
@@ -248,35 +193,17 @@ class AppDatabase extends _$AppDatabase {
             .getSingleOrNull();
 
     if (active != null) {
-      // One-time upgrade behavior: seed a legacy active trip only if it is
-      // still empty. Existing active lists are never modified.
+      // Compatibility marker for older database versions.
+      // Never insert starter items into an existing user's trip.
       if (!active.starterListPrepared) {
-        await transaction(() async {
-          // Claim legacy initialization with one conditional write. If two
-          // startup paths reach this method together, only the first
-          // transaction can change false -> true and seed the starter rows.
-          // The claim and inserts commit (or roll back) as one transaction.
-          final claimed =
-              await (update(trips)..where(
-                    (trip) =>
-                        trip.id.equals(active.id) &
-                        trip.starterListPrepared.equals(false) &
-                        (trip.status.equals('planning') |
-                            trip.status.equals('shopping')),
-                  ))
-                  .write(
-                    const TripsCompanion(starterListPrepared: Value(true)),
-                  );
-          if (claimed == 0) return;
-
-          final currentItems = await (select(
-            items,
-          )..where((row) => row.tripId.equals(active.id))).get();
-          if (currentItems.isEmpty) {
-            await _insertHouseholdStarterItems(active.id);
-          }
-        });
+        await (update(trips)..where(
+              (trip) =>
+                  trip.id.equals(active.id) &
+                  trip.starterListPrepared.equals(false),
+            ))
+            .write(const TripsCompanion(starterListPrepared: Value(true)));
       }
+
       return active.id;
     }
 
@@ -764,6 +691,15 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  /// Deletes a group of selected items in one database operation.
+  /// Duplicate IDs are ignored, and an empty selection is a no-op.
+  Future<void> deleteItems(List<int> itemIds) async {
+    final uniqueIds = itemIds.toSet().toList(growable: false);
+    if (uniqueIds.isEmpty) return;
+
+    await (delete(items)..where((item) => item.id.isIn(uniqueIds))).go();
+  }
+
   Future<void> deleteItem(int itemId) async {
     await (delete(items)..where((item) => item.id.equals(itemId))).go();
   }
@@ -1087,19 +1023,19 @@ class AppDatabase extends _$AppDatabase {
   }) async {
     final cleanName = _validateTripName(name);
     if (budgetMinor < 0) throw ArgumentError.value(budgetMinor, 'budgetMinor');
+
     return transaction(() async {
       if (discardActiveTripId != null) {
         await _discardActiveTripInTransaction(discardActiveTripId);
       }
-      final newTripId = await into(trips).insert(
+
+      return into(trips).insert(
         TripsCompanion.insert(
           name: cleanName,
           budget: Value(budgetMinor),
           starterListPrepared: const Value(true),
         ),
       );
-      await _insertHouseholdStarterItems(newTripId);
-      return newTripId;
     });
   }
 
@@ -1206,43 +1142,14 @@ class AppDatabase extends _$AppDatabase {
       await delete(priceHistories).go();
       await delete(trips).go();
       await delete(priceMemories).go();
-      final newTripId = await into(trips).insert(
+
+      await into(trips).insert(
         TripsCompanion.insert(
           name: 'My grocery trip',
           starterListPrepared: const Value(true),
         ),
       );
-      await _insertHouseholdStarterItems(newTripId);
     });
-  }
-
-  Future<void> _insertHouseholdStarterItems(int tripId) async {
-    final availableCategories = await select(categories).get();
-    if (availableCategories.isEmpty) {
-      throw StateError(
-        'Cart Buddy needs at least one category before loading the starter list.',
-      );
-    }
-
-    final categoryIds = <String, int>{
-      for (final category in availableCategories)
-        category.name.trim().toLowerCase(): category.id,
-    };
-    final fallbackCategoryId =
-        categoryIds['others'] ?? availableCategories.first.id;
-
-    for (final starter in _householdStarterItems) {
-      final categoryId =
-          categoryIds[starter.categoryName.toLowerCase()] ?? fallbackCategoryId;
-      await into(items).insert(
-        ItemsCompanion.insert(
-          tripId: tripId,
-          name: starter.name,
-          categoryId: categoryId,
-          quantity: Value(starter.quantity),
-        ),
-      );
-    }
   }
 
   int _checkedLineTotal(int unitPrice, int quantity) {
