@@ -1,0 +1,79 @@
+﻿# Flutter and Dart
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+build/
+coverage/
+.flutter-plugins
+.flutter-plugins-dependencies
+.flutter-plugins-dependencies
+**/doc/api/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/key.properties
+android/**/key.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/app/google-services.json
+*.jks
+*.keystore
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/ephemeral/
+ios/Flutter/.last_build_id
+ios/ServiceDefinitions.json
+ios/Runner/GeneratedPluginRegistrant.*
+
+# macOS
+macos/Pods/
+macos/Flutter/ephemeral/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
+**/secrets/
+
+# Local databases and personal data
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.cartbuddy.json
+*.cartbuddy
+*.backup
+
+# Archives and generated installers
+*.zip
+*.apk
+*.aab
+*.ipa
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.swp
